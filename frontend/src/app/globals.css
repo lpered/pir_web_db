@@ -1,0 +1,68 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  background: #f7faf9;
+  color: #172a35;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  min-height: 100vh;
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.button-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.75rem;
+  background: #087e78;
+  color: white;
+  font-weight: 650;
+  transition: background 150ms ease;
+}
+
+.button-primary:hover {
+  background: #066660;
+}
+
+.button-primary:disabled {
+  cursor: not-allowed;
+  background: #94a3b8;
+}
+
+.button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #d5e0e2;
+  border-radius: 0.75rem;
+  background: white;
+  color: #27404a;
+  font-weight: 600;
+}
+
+.button-secondary:hover {
+  background: #f0f8f6;
+}
+
+.field {
+  width: 100%;
+  border: 1px solid #cbd9dc;
+  border-radius: 0.75rem;
+  background: white;
+  padding: 0.7rem 0.85rem;
+  color: #172a35;
+  outline: none;
+}
+
+.field:focus {
+  border-color: #087e78;
+  box-shadow: 0 0 0 3px rgb(8 126 120 / 12%);
+}

@@ -1,0 +1,19 @@
+{
+  "name": "learnloop",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently \"npm run dev --workspace=@learnloop/backend\" \"npm run dev --workspace=@learnloop/frontend\"",
+    "build": "npm run build --workspace=@learnloop/backend && npm run build --workspace=@learnloop/frontend",
+    "test": "npm run test --workspace=@learnloop/backend",
+    "db:generate": "npm run db:generate --workspace=@learnloop/backend",
+    "db:migrate": "npm run db:migrate --workspace=@learnloop/backend",
+    "db:seed": "npm run db:seed --workspace=@learnloop/backend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}

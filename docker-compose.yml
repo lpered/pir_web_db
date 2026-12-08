@@ -1,0 +1,95 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-learnloop}
+      POSTGRES_USER: ${POSTGRES_USER:-learnloop}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - learnloop-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - learnloop-internal
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET}
+      JWT_TTL_SECONDS: ${JWT_TTL_SECONDS:-604800}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:?Set FRONTEND_ORIGIN}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@learnloop.test}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:?Set SEED_ADMIN_PASSWORD}
+      SEED_FREE_EMAIL: ${SEED_FREE_EMAIL:-free@test.com}
+      SEED_FREE_PASSWORD: ${SEED_FREE_PASSWORD:?Set SEED_FREE_PASSWORD}
+      SEED_PRO_EMAIL: ${SEED_PRO_EMAIL:-pro@test.com}
+      SEED_PRO_PASSWORD: ${SEED_PRO_PASSWORD:?Set SEED_PRO_PASSWORD}
+      SEED_PREMIUM_EMAIL: ${SEED_PREMIUM_EMAIL:-premium@test.com}
+      SEED_PREMIUM_PASSWORD: ${SEED_PREMIUM_PASSWORD:?Set SEED_PREMIUM_PASSWORD}
+    ports:
+      - "33009:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - learnloop-internal
+      - learnloop-public
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:33009}
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+    ports:
+      - "33007:3000"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    networks:
+      - learnloop-public
+
+volumes:
+  learnloop-postgres:
+
+networks:
+  learnloop-internal:
+    internal: true
+  learnloop-public:

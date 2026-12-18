@@ -4,7 +4,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api, ApiError } from "@/lib/api";
 
 export type Plan = "FREE" | "PRO" | "PREMIUM";
-export type User = { id: string; email: string; plan: Plan; role: "USER" | "ADMIN" };
+export type User = {
+  id: string;
+  email: string;
+  plan: Plan;
+  role: "USER" | "ADMIN";
+  hasBillingProfile: boolean;
+};
 
 type SessionValue = {
   user: User | null;

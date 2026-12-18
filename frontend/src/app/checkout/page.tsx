@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import { CheckoutForm } from "@/components/checkout-form";
+import { LocalizedFallback } from "@/components/localized-fallback";
 
 export default function CheckoutPage() {
   return (
-    <Suspense fallback={<p className="text-center text-slate-500">Loading checkout…</p>}>
+    <Suspense fallback={<LocalizedFallback message="Loading checkout…" />}>
       <CheckoutForm />
     </Suspense>
   );

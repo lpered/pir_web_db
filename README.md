@@ -1,8 +1,8 @@
 # LearnLoop
 
 LearnLoop is a small, extensible learning portal built with Next.js, Express,
-PostgreSQL 16, and Prisma. The checkout is a demonstration only: every plan
-costs **€0** and no payment details are collected.
+PostgreSQL 16, and Prisma. Free and Pro remain free demo plans. Premium is a
+**€1/month EUR subscription** processed through Stripe Billing.
 
 ## Deploy with Portainer
 
@@ -12,20 +12,23 @@ costs **€0** and no payment details are collected.
    Portainer builds the frontend and backend images from the checked-out source;
    no separate image build or manual build step is needed.
 3. Set the environment variables from `.env.example` in the Stack's environment
-   variable editor. Set `NEXT_PUBLIC_API_URL` to
-   `http://<server-ip>:33009` and `FRONTEND_ORIGIN` to
-   `http://<server-ip>:33007`. Use a long, random `JWT_SECRET` (at least 32
-   characters) and unique database and seed passwords. Set `DATABASE_URL` to
-   use the same database name, user, and password as the `POSTGRES_*` variables
-   (URL-encode any special characters in the password).
+   variable editor. For public HTTPS deployment, set `NEXT_PUBLIC_API_URL` to
+   your HTTPS API hostname and `FRONTEND_ORIGIN` to the exact HTTPS frontend
+   origin. Route the API hostname to the backend with Cloudflare Tunnel or an
+   HTTPS reverse proxy; do not point browser requests at the backend's plain
+   HTTP port. Use a long, random `JWT_SECRET` (at least 32 characters) and
+   unique database and seed passwords. Set `DATABASE_URL` to use the same
+   database name, user, and password as the `POSTGRES_*` variables (URL-encode
+   any special characters in the password).
 4. Deploy the stack. Compose waits for Postgres to become healthy, then the
    backend applies Prisma migrations, inserts the demo content if missing, and
    starts the API.
 
-The app is available at `http://<server-ip>:33007`; the API is at
-`http://<server-ip>:33009`. PostgreSQL has no published host port. For a public
-production deployment, terminate HTTPS at a reverse proxy, use HTTPS URLs for
-both public origins, and set `COOKIE_SECURE=true`.
+For example, with `learn.example.com` as the frontend and
+`api-learn.example.com` as the API, use
+`NEXT_PUBLIC_API_URL=https://api-learn.example.com` and
+`FRONTEND_ORIGIN=https://learn.example.com`. PostgreSQL has no published host
+port. Set `COOKIE_SECURE=true` for public HTTPS deployments.
 
 > **Compose source requirement:** a Portainer stack pasted into the Web editor
 > has no access to this project's Docker build contexts. Use Portainer's Git
@@ -59,37 +62,90 @@ seeds automatically.
 
 ## Demo accounts
 
-Seeded accounts (passwords are configurable via environment variables):
-
-| Role / plan | Email | Default password |
-| --- | --- | --- |
-| Admin | `admin@learnloop.test` | `Admin123!` |
-| Free | `free@test.com` | `Demo123!` |
-| Pro | `pro@test.com` | `Demo123!` |
-| Premium | `premium@test.com` | `Demo123!` |
-
-Change the seed password variables before deploying to a public environment.
+Seeded demo accounts use email addresses and passwords configured by the
+deployment's environment variables. Demo passwords are not published in this
+documentation. Set unique seed password values before deploying publicly.
 Seed users are created only when the corresponding email does not exist; the
-seed process does not overwrite existing user passwords or plans.
+seed process does not overwrite existing user passwords. In production the
+Premium demo account is kept on the Free plan; only a verified Stripe
+subscription grants Premium to regular users.
+
+## Languages
+
+The site supports English and Spanish at `/en` and `/es`. The first visit to
+the root path uses the browser language when it is Spanish, otherwise English.
+The language switcher saves your choice and keeps you on the same page. Interface
+and legal-page text is translated; lesson content stored in the database
+(including seeded lessons) remains in the language it was authored in.
 
 ## Plans and content gating
 
 - **Free (€0):** three introductory lessons.
 - **Pro (€0):** all nine lessons, quizzes, and lesson PDF downloads.
-- **Premium (€0):** everything available in Pro, plus workshops and a
-  completion certificate.
+- **Premium (€1/month EUR):** everything available in Pro, plus workshops and
+  a completion certificate.
 
 The seed labels three lessons for each track using `requiredPlan`. Free accounts
 can read the three Free lessons; Pro and Premium can read all nine. The API
 checks the authenticated user's plan before returning lesson content, and the
 dashboard hides locked lessons and offers an upgrade link. Quiz and PDF
 endpoints require Pro or Premium, and workshops and certificates require
-Premium. The dummy checkout immediately stores the selected plan on the user.
+Premium. Selecting Free or Pro keeps the demo checkout. Premium uses Stripe
+Checkout in subscription mode; a signed webhook updates local access only after
+Stripe confirms an active or trialing subscription.
 
 An admin can create lessons and select a track (`requiredPlan`) from `/admin`.
 Authentication uses a signed, HTTP-only JWT cookie, so the API is stateless and
 does not keep sessions in memory.
 
+## Stripe Premium billing
+
+1. Start in Stripe test mode. Create a **Premium** product with a recurring
+   **€1.00 EUR monthly** price, then copy its `price_...` ID.
+2. Set these server-side values in Portainer (never in frontend variables or
+   committed files):
+   - `STRIPE_SECRET_KEY`: a test secret key for testing; use a restricted key
+     with Checkout Sessions write, Prices read, Subscriptions read, and Billing
+     Portal Sessions write permissions.
+   - `STRIPE_PREMIUM_PRICE_ID`: the recurring Premium price ID.
+   - `STRIPE_WEBHOOK_SECRET`: the signing secret for the webhook endpoint below.
+3. Add a Stripe webhook endpoint at
+   `https://<api-host>/api/stripe/webhook`. Subscribe it to
+   `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+   `checkout.session.async_payment_failed`,
+   `customer.subscription.created`, `customer.subscription.updated`,
+   `customer.subscription.deleted`, `customer.subscription.paused`,
+   `customer.subscription.resumed`, `invoice.paid`, and
+   `invoice.payment_failed`. Set its API version to
+   `2026-12-16.endive`. Copy the endpoint's `whsec_...` signing secret
+   into `STRIPE_WEBHOOK_SECRET`.
+4. Enable the Stripe Customer Portal and allow customers to view/download
+   invoices, update payment methods, and cancel subscriptions. LearnLoop's
+   **Manage subscription and invoices** button opens that portal. Stripe
+   Billing creates the recurring invoices for the subscription.
+5. Redeploy and test with Stripe test-mode payment details before switching to
+   live keys and a live-mode Price ID. The checkout success page does not grant
+   access; webhook confirmation does.
+
+The backend records processed webhook event IDs to make retries safe. Premium
+access is removed when a subscription is no longer active or trialing. Before
+launching live payments, also decide how the business will respond to refunds,
+disputes, and early-fraud warnings; those need explicit operational handling.
+
+Because the business is in the UK and expects EU customers, review VAT
+registration and whether the €1 price is VAT-inclusive before going live.
+Stripe Tax does not collect VAT merely because it is enabled; registrations
+and product/price tax settings must also be configured. This starter does not
+enable automatic tax by default.
+
 ## Environment variables
 
 See [.env.example](./.env.example). Never commit a populated `.env` file.
+
+
+--
+Notes for future.
+Since LearnLoop is a small Next.js app, a lightweight translation setup is enough now; consider next-intl if the number of pages or languages grows.
+
+Next
+-paddle integration .. https://sandbox-vendors.paddle.com/onboarding/get-started

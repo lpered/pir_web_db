@@ -140,11 +140,18 @@ function requiredEnv(name: string): string {
 }
 
 async function main(): Promise<void> {
+  const premiumDemoEmail = requiredEnv("SEED_PREMIUM_EMAIL").toLowerCase();
+  const production = process.env.NODE_ENV === "production";
   const accounts = [
     { email: requiredEnv("SEED_ADMIN_EMAIL"), password: requiredEnv("SEED_ADMIN_PASSWORD"), role: Role.ADMIN, plan: Plan.PREMIUM },
     { email: requiredEnv("SEED_FREE_EMAIL"), password: requiredEnv("SEED_FREE_PASSWORD"), role: Role.USER, plan: Plan.FREE },
     { email: requiredEnv("SEED_PRO_EMAIL"), password: requiredEnv("SEED_PRO_PASSWORD"), role: Role.USER, plan: Plan.PRO },
-    { email: requiredEnv("SEED_PREMIUM_EMAIL"), password: requiredEnv("SEED_PREMIUM_PASSWORD"), role: Role.USER, plan: Plan.PREMIUM },
+    {
+      email: premiumDemoEmail,
+      password: requiredEnv("SEED_PREMIUM_PASSWORD"),
+      role: Role.USER,
+      plan: production ? Plan.FREE : Plan.PREMIUM,
+    },
   ];
 
   for (const account of accounts) {

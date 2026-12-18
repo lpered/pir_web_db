@@ -33,7 +33,14 @@ export const requireAuth: RequestHandler = (req, res, next) => {
   void prisma.user
     .findUnique({
       where: { id: userId },
-      select: { id: true, email: true, plan: true, role: true },
+      select: {
+        id: true,
+        email: true,
+        plan: true,
+        role: true,
+        stripeCustomerId: true,
+        stripeSubscriptionStatus: true,
+      },
     })
     .then((user) => {
       if (!user) {

@@ -7,16 +7,18 @@ STACK:
 - Backend: Node.js + Express + TypeScript
 - Database: PostgreSQL 16 with Prisma ORM
 - Auth: JWT, bcrypt password hashing, email + password login/register
-- No real payments: dummy checkout, all plans are 0 EUR
+- Payments: Stripe Billing, Premium is 1 EUR/month, Free and Pro remain free
 
 FEATURES:
 1. Auth: register, login, logout, protected routes, persistent session.
-2. 3 subscription plans, all 0 EUR dummy:
+2. 3 plans:
    - Free: access to 3 lessons
    - Pro: access to all lessons, quizzes, and PDF downloads
-   - Premium: everything in Pro + workshops and certificates
-   User picks a plan in a dummy checkout page, no card needed.
-   Store plan on the user in the DB.
+   - Premium: everything in Pro + workshops and certificates, 1 EUR/month
+   Free and Pro use the existing no-charge checkout. Premium uses Stripe
+   Checkout in subscription mode; Stripe Billing generates monthly invoices.
+   Verify Stripe webhooks before granting or removing Premium access.
+   Store the plan and Stripe customer/subscription IDs on the user in the DB.
 3. Content gating: backend middleware checks user.plan
    before serving a lesson. Frontend also hides locked content
    and shows an upgrade button.
@@ -36,6 +38,7 @@ ARCHITECTURE / SCALABILITY:
 - Postgres in its own container with a named volume
 - Health check endpoint GET /health
 - Environment variables only, no secrets hardcoded
+- Stripe secret key, webhook secret, and Premium Price ID are server-only env vars
 - .env.example for all services
 
 DOCKER / PORTAINER:
@@ -47,4 +50,4 @@ DOCKER / PORTAINER:
   how to run locally, demo accounts, and how the plan gating works
 
 Keep the code clean, commented, and simple enough for a beginner
-to learn from. Do not use Stripe or any real payment provider.
+to learn from. Use Stripe only for the paid Premium subscription.

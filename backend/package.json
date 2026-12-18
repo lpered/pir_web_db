@@ -7,7 +7,7 @@
     "build": "prisma generate --schema ../prisma/schema.prisma && tsc -p tsconfig.json",
     "start": "dotenv -e ../.env -- node dist/server.js",
     "start:container": "prisma migrate deploy --schema ../prisma/schema.prisma && node dist/seed.js && node dist/server.js",
-    "test": "tsx --test src/middleware.test.ts",
+    "test": "tsx --test src/middleware.test.ts src/stripe.test.ts",
     "db:generate": "dotenv -e ../.env -- prisma generate --schema ../prisma/schema.prisma",
     "db:migrate": "dotenv -e ../.env -- prisma migrate deploy --schema ../prisma/schema.prisma",
     "db:seed": "dotenv -e ../.env -- tsx src/seed.ts"
@@ -21,6 +21,7 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "prisma": "^6.5.0",
+    "stripe": "^23.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -30,8 +31,8 @@
     "@types/express": "^4.17.21",
     "@types/jsonwebtoken": "^9.0.9",
     "@types/node": "^22.13.10",
+    "dotenv-cli": "^8.0.0",
     "tsx": "^4.19.3",
-    "typescript": "^5.8.2",
-    "dotenv-cli": "^8.0.0"
+    "typescript": "^5.8.2"
   }
 }

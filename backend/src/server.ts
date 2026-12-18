@@ -5,11 +5,20 @@ import express from "express";
 import helmet from "helmet";
 import { Plan, Prisma } from "@prisma/client";
 import jwt from "jsonwebtoken";
+import Stripe from "stripe";
 import { z } from "zod";
 import { assertAuthConfig, clearAuthCookie, setAuthCookie } from "./auth.js";
 import { loadLesson, hasLessonAccess, hasPlan, requireAdmin, requireAuth, requireLessonAccess } from "./middleware.js";
 import { makePdf } from "./pdf.js";
 import { prisma } from "./prisma.js";
+import {
+  createBillingPortalSession,
+  createPremiumCheckoutSession,
+  getStripeClient,
+  hasPremiumSubscriptionAccess,
+  processStripeEvent,
+  StripeConfigurationError,
+} from "./stripe.js";
 
 const app = express();
 const port = Number(process.env.PORT ?? 4000);
@@ -26,24 +35,63 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(cors({ origin: frontendOrigin, credentials: true }));
-app.use(express.json({ limit: "128kb" }));
-app.use(cookieParser());
 
 type AsyncHandler = (req: express.Request, res: express.Response) => Promise<void>;
 const asyncRoute = (handler: AsyncHandler): express.RequestHandler => (req, res, next) => {
   void handler(req, res).catch(next);
 };
 
+app.post(
+  "/api/stripe/webhook",
+  express.raw({ type: "application/json", limit: "1mb" }),
+  asyncRoute(async (req, res) => {
+    const signature = req.header("stripe-signature");
+    const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+    if (!webhookSecret) {
+      res.status(503).json({ error: "Stripe webhooks are not configured on the server." });
+      return;
+    }
+    if (!signature || !Buffer.isBuffer(req.body)) {
+      res.status(400).json({ error: "A Stripe signature and raw request body are required." });
+      return;
+    }
+
+    let event: Stripe.Event;
+    try {
+      event = getStripeClient().webhooks.constructEvent(req.body, signature, webhookSecret);
+    } catch (error) {
+      if (error instanceof Stripe.errors.StripeSignatureVerificationError || error instanceof SyntaxError) {
+        res.status(400).json({ error: "The Stripe webhook signature or payload is invalid." });
+        return;
+      }
+      throw error;
+    }
+
+    await processStripeEvent(event);
+    res.json({ received: true });
+  }),
+);
+
+app.use(express.json({ limit: "128kb" }));
+app.use(cookieParser());
+
 const accountSchema = z.object({
   email: z.string().email().max(254),
   password: z.string().min(8).max(128),
 }).strict();
 
-const publicUser = (user: { id: string; email: string; plan: Plan; role: string }) => ({
+const publicUser = (user: {
+  id: string;
+  email: string;
+  plan: Plan;
+  role: string;
+  stripeCustomerId?: string | null;
+}) => ({
   id: user.id,
   email: user.email,
   plan: user.plan,
   role: user.role,
+  hasBillingProfile: Boolean(user.stripeCustomerId),
 });
 
 app.get(
@@ -58,7 +106,7 @@ app.get("/api/plans", (_req, res) => {
   res.json([
     { id: Plan.FREE, name: "Free", price: 0, currency: "EUR", features: ["3 introductory lessons"] },
     { id: Plan.PRO, name: "Pro", price: 0, currency: "EUR", features: ["All 9 lessons", "Quizzes", "PDF downloads"] },
-    { id: Plan.PREMIUM, name: "Premium", price: 0, currency: "EUR", features: ["Everything in Pro", "Workshops", "Certificates"] },
+    { id: Plan.PREMIUM, name: "Premium", price: 1, currency: "EUR", interval: "month", features: ["Everything in Pro", "Workshops", "Certificates"] },
   ]);
 });
 
@@ -128,12 +176,64 @@ app.post(
       res.status(401).json({ error: "Please sign in to continue." });
       return;
     }
+
+    const subscriptionStatus = user.stripeSubscriptionStatus;
+    const hasUnendedSubscription = subscriptionStatus !== null &&
+      subscriptionStatus !== "canceled" &&
+      subscriptionStatus !== "incomplete_expired";
+
+    if (hasUnendedSubscription) {
+      res.status(409).json({ error: "Manage or cancel your existing Premium subscription before changing plans." });
+      return;
+    }
+
+    if (plan === Plan.PREMIUM) {
+      const priceId = process.env.STRIPE_PREMIUM_PRICE_ID;
+      if (!process.env.STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET || !priceId) {
+        res.status(503).json({ error: "Premium billing is not fully configured yet." });
+        return;
+      }
+      const session = await createPremiumCheckoutSession({
+        userId: user.id,
+        email: user.email,
+        stripeCustomerId: user.stripeCustomerId,
+        frontendOrigin,
+        priceId,
+      });
+      if (!session.url) {
+        throw new Error("Stripe did not return a Checkout URL.");
+      }
+      res.json({ url: session.url });
+      return;
+    }
+
     const updated = await prisma.user.update({
       where: { id: user.id },
       data: { plan },
-      select: { id: true, email: true, plan: true, role: true },
+      select: { id: true, email: true, plan: true, role: true, stripeCustomerId: true },
     });
     res.json({ user: publicUser(updated), message: "Your €0 plan is now active." });
+  }),
+);
+
+app.post(
+  "/api/billing/portal",
+  requireAuth,
+  asyncRoute(async (req, res) => {
+    const user = req.user;
+    if (!user) {
+      res.status(401).json({ error: "Please sign in to continue." });
+      return;
+    }
+    if (!user.stripeCustomerId) {
+      res.status(404).json({ error: "No Stripe billing profile exists for this account." });
+      return;
+    }
+    const session = await createBillingPortalSession({
+      customerId: user.stripeCustomerId,
+      frontendOrigin,
+    });
+    res.json({ url: session.url });
   }),
 );
 
@@ -417,12 +517,21 @@ app.post(
 );
 
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (error instanceof StripeConfigurationError) {
+    res.status(503).json({ error: error.message });
+    return;
+  }
   if (error instanceof z.ZodError) {
     res.status(400).json({ error: "Invalid request.", details: error.issues });
     return;
   }
   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
     res.status(409).json({ error: "A record with that value already exists." });
+    return;
+  }
+  if (error instanceof Stripe.errors.StripeError) {
+    console.error("Stripe API request failed:", error.type, error.code);
+    res.status(502).json({ error: "Stripe could not complete the billing request. Check the Stripe setup." });
     return;
   }
   if (error instanceof SyntaxError && "status" in error && error.status === 400) {

@@ -8,10 +8,19 @@ export class ApiError extends Error {
   }
 }
 
+let accessToken: string | null = null;
+
+export function setApiAccessToken(token: string | null): void {
+  accessToken = token;
+}
+
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
+  }
+  if (accessToken && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${accessToken}`);
   }
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
@@ -28,7 +37,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export async function downloadFile(path: string, filename: string): Promise<void> {
-  const response = await fetch(`${API_URL}${path}`, { credentials: "include" });
+  const headers = new Headers();
+  if (accessToken) headers.set("Authorization", `Bearer ${accessToken}`);
+  const response = await fetch(`${API_URL}${path}`, { credentials: "include", headers });
   if (!response.ok) {
     const body = await response.json().catch(() => null) as { error?: string } | null;
     throw new Error(body?.error ?? `Download failed (${response.status}).`);

@@ -1,3 +1,4 @@
+import { ClerkProvider } from "@clerk/nextjs";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
@@ -23,22 +24,24 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang={locale}>
       <body>
-        <LocaleProvider locale={locale}>
-          <SessionProvider>
-            <SiteHeader />
-            <main className="mx-auto min-h-[calc(100vh-150px)] max-w-6xl px-5 py-10">{children}</main>
-            <footer className="border-t border-slate-200 bg-white px-5 py-6 text-center text-sm text-slate-500">
-              <div className="mx-auto max-w-6xl">
-                <p>{locale === "es" ? "LearnLoop · Formación en higiene dental" : "LearnLoop · Dental hygiene learning"}</p>
-                <nav className="mt-3 flex flex-wrap justify-center gap-5" aria-label={locale === "es" ? "Información legal" : "Legal"}>
-                  <LocaleLink className="hover:text-teal-700" href="/terms">{locale === "es" ? "Condiciones" : "Terms"}</LocaleLink>
-                  <LocaleLink className="hover:text-teal-700" href="/privacy">{locale === "es" ? "Privacidad" : "Privacy"}</LocaleLink>
-                  <LocaleLink className="hover:text-teal-700" href="/refunds">{locale === "es" ? "Reembolsos" : "Refunds"}</LocaleLink>
-                </nav>
-              </div>
-            </footer>
-          </SessionProvider>
-        </LocaleProvider>
+        <ClerkProvider>
+          <LocaleProvider locale={locale}>
+            <SessionProvider>
+              <SiteHeader />
+              <main className="mx-auto min-h-[calc(100vh-150px)] max-w-6xl px-5 py-10">{children}</main>
+              <footer className="border-t border-slate-200 bg-white px-5 py-6 text-center text-sm text-slate-500">
+                <div className="mx-auto max-w-6xl">
+                  <p>{locale === "es" ? "LearnLoop · Formación en higiene dental" : "LearnLoop · Dental hygiene learning"}</p>
+                  <nav className="mt-3 flex flex-wrap justify-center gap-5" aria-label={locale === "es" ? "Información legal" : "Legal"}>
+                    <LocaleLink className="hover:text-teal-700" href="/terms">{locale === "es" ? "Condiciones" : "Terms"}</LocaleLink>
+                    <LocaleLink className="hover:text-teal-700" href="/privacy">{locale === "es" ? "Privacidad" : "Privacy"}</LocaleLink>
+                    <LocaleLink className="hover:text-teal-700" href="/refunds">{locale === "es" ? "Reembolsos" : "Refunds"}</LocaleLink>
+                  </nav>
+                </div>
+              </footer>
+            </SessionProvider>
+          </LocaleProvider>
+        </ClerkProvider>
       </body>
     </html>
   );

@@ -16,10 +16,12 @@ PostgreSQL 16, and Prisma. Free and Pro remain free demo plans. Premium is a
    your HTTPS API hostname and `FRONTEND_ORIGIN` to the exact HTTPS frontend
    origin. Route the API hostname to the backend with Cloudflare Tunnel or an
    HTTPS reverse proxy; do not point browser requests at the backend's plain
-   HTTP port. Use a long, random `JWT_SECRET` (at least 32 characters) and
-   unique database and seed passwords. Set `DATABASE_URL` to use the same
+   HTTP port. Configure Clerk and set `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and
+   `CLERK_SECRET_KEY`. Set `DATABASE_URL` to use the same
    database name, user, and password as the `POSTGRES_*` variables (URL-encode
-   any special characters in the password).
+   any special characters in the password). Seed accounts now use email
+   addresses rather than passwords; they are linked when the corresponding
+   verified Clerk account signs in.
 4. Deploy the stack. Compose waits for Postgres to become healthy, then the
    backend applies Prisma migrations, inserts the demo content if missing, and
    starts the API.
@@ -28,7 +30,7 @@ For example, with `learn.example.com` as the frontend and
 `api-learn.example.com` as the API, use
 `NEXT_PUBLIC_API_URL=https://api-learn.example.com` and
 `FRONTEND_ORIGIN=https://learn.example.com`. PostgreSQL has no published host
-port. Set `COOKIE_SECURE=true` for public HTTPS deployments.
+port. 
 
 > **Compose source requirement:** a Portainer stack pasted into the Web editor
 > has no access to this project's Docker build contexts. Use Portainer's Git
@@ -42,7 +44,7 @@ Requirements: Docker Compose (or Node.js 22+ and PostgreSQL 16).
 
 ```sh
 cp .env.example .env
-# Set JWT_SECRET, DATABASE_URL, NEXT_PUBLIC_API_URL and FRONTEND_ORIGIN in .env.
+# Set Clerk, DATABASE_URL, NEXT_PUBLIC_API_URL and FRONTEND_ORIGIN in .env.
 docker compose up --build
 ```
 
@@ -62,13 +64,12 @@ seeds automatically.
 
 ## Demo accounts
 
-Seeded demo accounts use email addresses and passwords configured by the
-deployment's environment variables. Demo passwords are not published in this
-documentation. Set unique seed password values before deploying publicly.
-Seed users are created only when the corresponding email does not exist; the
-seed process does not overwrite existing user passwords. In production the
-Premium demo account is kept on the Free plan; only a verified Stripe
-subscription grants Premium to regular users.
+Seeded demo accounts use email addresses configured by the deployment. Users
+create or sign in to those accounts through Clerk. Seed users are created only
+when the corresponding email does not exist; the seed process does not overwrite
+existing plans or roles. The first verified Clerk sign-in links the local
+account by email. In production the Premium demo account is kept on the Free
+plan; only a verified Stripe subscription grants Premium to regular users.
 
 ## Languages
 
@@ -95,8 +96,10 @@ Checkout in subscription mode; a signed webhook updates local access only after
 Stripe confirms an active or trialing subscription.
 
 An admin can create lessons and select a track (`requiredPlan`) from `/admin`.
-Authentication uses a signed, HTTP-only JWT cookie, so the API is stateless and
-does not keep sessions in memory.
+Clerk authenticates users and issues session tokens. The Express API verifies
+the Clerk bearer token, then links the Clerk user to its Prisma record by a
+verified email address. Existing plans, roles, progress, and Stripe billing
+fields remain in PostgreSQL.
 
 ## Stripe Premium billing
 

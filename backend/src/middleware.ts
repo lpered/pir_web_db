@@ -1,6 +1,6 @@
 import { Plan } from "@prisma/client";
 import type { RequestHandler } from "express";
-import { getTokenFromRequest, readAuthToken } from "./auth.js";
+import { getClerkUserId, getVerifiedClerkEmail } from "./auth.js";
 import { prisma } from "./prisma.js";
 
 const planLevel: Record<Plan, number> = {
@@ -18,39 +18,39 @@ export function hasLessonAccess(userPlan: Plan, lessonPlan: Plan): boolean {
 }
 
 export const requireAuth: RequestHandler = (req, res, next) => {
-  const token = getTokenFromRequest(req);
-  if (typeof token !== "string") {
-    res.status(401).json({ error: "Please sign in to continue." });
-    return;
-  }
+  void (async () => {
+    const clerkUserId = await getClerkUserId(req);
+    if (!clerkUserId) {
+      res.status(401).json({ error: "Please sign in to continue." });
+      return;
+    }
 
-  const userId = readAuthToken(token);
-  if (!userId) {
-    res.status(401).json({ error: "Your session has expired. Please sign in again." });
-    return;
-  }
+    const email = await getVerifiedClerkEmail(clerkUserId);
+    if (!email) {
+      res.status(401).json({ error: "A verified email address is required." });
+      return;
+    }
 
-  void prisma.user
-    .findUnique({
-      where: { id: userId },
-      select: {
-        id: true,
-        email: true,
-        plan: true,
-        role: true,
-        stripeCustomerId: true,
-        stripeSubscriptionStatus: true,
-      },
-    })
-    .then((user) => {
-      if (!user) {
-        res.status(401).json({ error: "Your account could not be found." });
-        return;
+    let user = await prisma.user.findUnique({
+      where: { clerkUserId },
+    });
+    if (!user) {
+      user = await prisma.user.findUnique({ where: { email } });
+      if (user) {
+        user = await prisma.user.update({
+          where: { id: user.id },
+          data: { clerkUserId },
+        });
+      } else {
+        user = await prisma.user.create({
+          data: { clerkUserId, email },
+        });
       }
-      req.user = user;
-      next();
-    })
-    .catch(next);
+    }
+
+    req.user = user;
+    next();
+  })().catch(next);
 };
 
 export const requireAdmin: RequestHandler = (req, res, next) => {

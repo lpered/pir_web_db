@@ -1,4 +1,3 @@
-import bcrypt from "bcryptjs";
 import { Plan, Prisma, Role } from "@prisma/client";
 import { prisma } from "./prisma.js";
 
@@ -143,25 +142,22 @@ async function main(): Promise<void> {
   const premiumDemoEmail = requiredEnv("SEED_PREMIUM_EMAIL").toLowerCase();
   const production = process.env.NODE_ENV === "production";
   const accounts = [
-    { email: requiredEnv("SEED_ADMIN_EMAIL"), password: requiredEnv("SEED_ADMIN_PASSWORD"), role: Role.ADMIN, plan: Plan.PREMIUM },
-    { email: requiredEnv("SEED_FREE_EMAIL"), password: requiredEnv("SEED_FREE_PASSWORD"), role: Role.USER, plan: Plan.FREE },
-    { email: requiredEnv("SEED_PRO_EMAIL"), password: requiredEnv("SEED_PRO_PASSWORD"), role: Role.USER, plan: Plan.PRO },
+    { email: requiredEnv("SEED_ADMIN_EMAIL"), role: Role.ADMIN, plan: Plan.PREMIUM },
+    { email: requiredEnv("SEED_FREE_EMAIL"), role: Role.USER, plan: Plan.FREE },
+    { email: requiredEnv("SEED_PRO_EMAIL"), role: Role.USER, plan: Plan.PRO },
     {
       email: premiumDemoEmail,
-      password: requiredEnv("SEED_PREMIUM_PASSWORD"),
       role: Role.USER,
       plan: production ? Plan.FREE : Plan.PREMIUM,
     },
   ];
 
   for (const account of accounts) {
-    const passwordHash = await bcrypt.hash(account.password, 12);
     await prisma.user.upsert({
       where: { email: account.email.toLowerCase() },
       update: {},
       create: {
         email: account.email.toLowerCase(),
-        passwordHash,
         plan: account.plan,
         role: account.role,
       },

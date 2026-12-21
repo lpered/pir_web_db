@@ -1,13 +1,10 @@
-import bcrypt from "bcryptjs";
-import cookieParser from "cookie-parser";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
 import { Plan, Prisma } from "@prisma/client";
-import jwt from "jsonwebtoken";
 import Stripe from "stripe";
 import { z } from "zod";
-import { assertAuthConfig, clearAuthCookie, setAuthCookie } from "./auth.js";
+import { assertAuthConfig } from "./auth.js";
 import { loadLesson, hasLessonAccess, hasPlan, requireAdmin, requireAuth, requireLessonAccess } from "./middleware.js";
 import { makePdf } from "./pdf.js";
 import { prisma } from "./prisma.js";
@@ -73,12 +70,6 @@ app.post(
 );
 
 app.use(express.json({ limit: "128kb" }));
-app.use(cookieParser());
-
-const accountSchema = z.object({
-  email: z.string().email().max(254),
-  password: z.string().min(8).max(128),
-}).strict();
 
 const publicUser = (user: {
   id: string;
@@ -108,50 +99,6 @@ app.get("/api/plans", (_req, res) => {
     { id: Plan.PRO, name: "Pro", price: 0, currency: "EUR", features: ["All 9 lessons", "Quizzes", "PDF downloads"] },
     { id: Plan.PREMIUM, name: "Premium", price: 1, currency: "EUR", interval: "month", features: ["Everything in Pro", "Workshops", "Certificates"] },
   ]);
-});
-
-app.post(
-  "/api/auth/register",
-  asyncRoute(async (req, res) => {
-    const input = accountSchema.parse(req.body);
-    const email = input.email.trim().toLowerCase();
-    const passwordHash = await bcrypt.hash(input.password, 12);
-    try {
-      const user = await prisma.user.create({
-        data: { email, passwordHash },
-        select: { id: true, email: true, plan: true, role: true },
-      });
-      setAuthCookie(res, user.id);
-      res.status(201).json({ user: publicUser(user) });
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        res.status(409).json({ error: "An account with that email already exists." });
-        return;
-      }
-      throw error;
-    }
-  }),
-);
-
-app.post(
-  "/api/auth/login",
-  asyncRoute(async (req, res) => {
-    const input = accountSchema.parse(req.body);
-    const user = await prisma.user.findUnique({
-      where: { email: input.email.trim().toLowerCase() },
-    });
-    if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
-      res.status(401).json({ error: "Email or password is incorrect." });
-      return;
-    }
-    setAuthCookie(res, user.id);
-    res.json({ user: publicUser(user) });
-  }),
-);
-
-app.post("/api/auth/logout", (_req, res) => {
-  clearAuthCookie(res);
-  res.status(204).end();
 });
 
 app.get(
@@ -536,10 +483,6 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
   }
   if (error instanceof SyntaxError && "status" in error && error.status === 400) {
     res.status(400).json({ error: "Request body must be valid JSON." });
-    return;
-  }
-  if (error instanceof jwt.JsonWebTokenError) {
-    res.status(401).json({ error: "Invalid authentication token." });
     return;
   }
   console.error("API request failed:", error);

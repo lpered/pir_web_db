@@ -1,69 +1,36 @@
-import type { Request, Response } from "express";
-import jwt from "jsonwebtoken";
-
-export const AUTH_COOKIE = "learnloop_token";
-
-function getJwtSecret(): string {
-  const secret = process.env.JWT_SECRET;
-  if (!secret || secret.length < 32) {
-    throw new Error("JWT_SECRET must be set to at least 32 characters.");
-  }
-  return secret;
-}
-
-function getJwtTtlSeconds(): number {
-  const ttlSeconds = Number(process.env.JWT_TTL_SECONDS ?? 604800);
-  if (!Number.isSafeInteger(ttlSeconds) || ttlSeconds <= 0) {
-    throw new Error("JWT_TTL_SECONDS must be a positive integer.");
-  }
-  return ttlSeconds;
-}
+import { createClerkClient, verifyToken } from "@clerk/backend";
+import type { Request } from "express";
 
 export function assertAuthConfig(): void {
-  getJwtSecret();
-  getJwtTtlSeconds();
+  if (!process.env.CLERK_SECRET_KEY) {
+    throw new Error("CLERK_SECRET_KEY must be set.");
+  }
 }
 
-export function createAuthToken(userId: string): string {
-  return jwt.sign({ sub: userId }, getJwtSecret(), { expiresIn: getJwtTtlSeconds() });
-}
+export async function getClerkUserId(req: Request): Promise<string | null> {
+  const authorization = req.header("authorization");
+  const token = authorization?.startsWith("Bearer ") ? authorization.slice(7) : undefined;
+  if (!token) return null;
 
-export function readAuthToken(token: string): string | null {
   try {
-    const payload = jwt.verify(token, getJwtSecret());
-    if (typeof payload === "string" || typeof payload.sub !== "string") {
-      return null;
-    }
+    const payload = await verifyToken(token, { secretKey: process.env.CLERK_SECRET_KEY });
     return payload.sub;
   } catch {
     return null;
   }
 }
 
-function cookieOptions() {
-  return {
-    httpOnly: true,
-    secure: process.env.COOKIE_SECURE === "true",
-    sameSite: "lax" as const,
-    path: "/",
-    maxAge: getJwtTtlSeconds() * 1000,
-  };
-}
+export async function getVerifiedClerkEmail(clerkUserId: string): Promise<string | null> {
+  const secretKey = process.env.CLERK_SECRET_KEY;
+  if (!secretKey) return null;
 
-export function setAuthCookie(res: Response, userId: string): void {
-  res.cookie(AUTH_COOKIE, createAuthToken(userId), cookieOptions());
-}
-
-export function clearAuthCookie(res: Response): void {
-  res.clearCookie(AUTH_COOKIE, {
-    httpOnly: true,
-    secure: process.env.COOKIE_SECURE === "true",
-    sameSite: "lax",
-    path: "/",
-  });
-}
-
-export function getTokenFromRequest(req: Request): string | undefined {
-  const token = req.cookies?.[AUTH_COOKIE];
-  return typeof token === "string" ? token : undefined;
+  const clerk = createClerkClient({ secretKey });
+  const user = await clerk.users.getUser(clerkUserId);
+  const primaryEmail = user.emailAddresses.find(
+    (emailAddress) => emailAddress.id === user.primaryEmailAddressId,
+  );
+  const emailAddress = primaryEmail?.verification?.status === "verified"
+    ? primaryEmail
+    : user.emailAddresses.find((email) => email.verification?.status === "verified");
+  return emailAddress?.emailAddress.trim().toLowerCase() ?? null;
 }

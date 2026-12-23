@@ -19,7 +19,7 @@ type LessonSummary = {
 
 type Workshop = { id: string; title: string; format: string };
 
-const prettyPlan = (plan: string) => plan[0] + plan.slice(1).toLowerCase();
+const prettyPlan = (plan: string) => plan === "PREMIUM" ? "Advanced" : plan[0] + plan.slice(1).toLowerCase();
 
 export default function HomePage() {
   const { user, loading } = useSession();
@@ -61,13 +61,13 @@ export default function HomePage() {
             {t("Learn good habits. Build confident care.")}
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-8 text-slate-600">
-            {t("Short, practical dental hygiene lessons to help your clinic team learn at its own pace. Start free, track your progress, and unlock Premium for €5 per month.")}
+            {t("Short, practical dental hygiene lessons to help your clinic team learn at its own pace. Start with Starter for free, then choose Pro or Advanced.")}
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <LocaleLink href="/register" className="button-primary px-5 py-3">{t("Create a free account")}</LocaleLink>
             <LocaleLink href="/plans" className="button-secondary px-5 py-3">{t("Explore plans")}</LocaleLink>
           </div>
-          <p className="mt-4 text-sm text-slate-500">{t("Free plan available · Premium is €5/month")}</p>
+          <p className="mt-4 text-sm text-slate-500">{t("Starter is free · Pro and Advanced include a 7-day trial")}</p>
         </section>
         <aside className="rounded-3xl bg-gradient-to-br from-teal-800 to-cyan-700 p-8 text-white shadow-xl shadow-teal-900/10">
           <div className="mb-8 inline-flex rounded-full bg-white/15 px-3 py-1 text-sm">{t("LearnLoop learning path")}</div>
@@ -94,7 +94,12 @@ export default function HomePage() {
           <h1 className="mt-2 text-3xl font-bold">{t("Welcome back")}</h1>
           <p className="mt-2 text-teal-100">{user.email} · {t(`${prettyPlan(user.plan)} plan`)}</p>
         </div>
-        <LocaleLink href="/plans" className="button-secondary px-4 py-2.5">{t("Manage plan")}</LocaleLink>
+        <LocaleLink
+          href={user.hasBillingProfile ? "/account/billing" : "/plans"}
+          className="button-secondary px-4 py-2.5"
+        >
+          {t(user.hasBillingProfile ? "Manage subscription and invoices" : "Manage plan")}
+        </LocaleLink>
       </section>
 
       {error && <p role="alert" className="rounded-xl bg-rose-50 p-4 text-sm text-rose-800">{error}</p>}

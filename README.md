@@ -1,8 +1,11 @@
 # LearnLoop
 
 LearnLoop is a small, extensible learning portal built with Next.js, Express,
-PostgreSQL 16, and Prisma. Free and Pro remain free demo plans. Premium is a
-**€1/month EUR subscription** processed through Stripe Billing.
+PostgreSQL 16, and Prisma. The pricing page uses Paddle.js for localized price
+previews and overlay checkout. The backend verifies Paddle notifications,
+mirrors customer and subscription state, and exposes the Paddle customer portal.
+Legacy Stripe routes and records are retained and are not used by the Paddle
+pricing page.
 
 ## Deploy with Portainer
 
@@ -69,7 +72,7 @@ create or sign in to those accounts through Clerk. Seed users are created only
 when the corresponding email does not exist; the seed process does not overwrite
 existing plans or roles. The first verified Clerk sign-in links the local
 account by email. In production the Premium demo account is kept on the Free
-plan; only a verified Stripe subscription grants Premium to regular users.
+plan; verified Paddle subscriptions grant paid plan access to regular users.
 
 ## Languages
 
@@ -81,65 +84,84 @@ and legal-page text is translated; lesson content stored in the database
 
 ## Plans and content gating
 
-- **Free (€0):** three introductory lessons.
-- **Pro (€0):** all nine lessons, quizzes, and lesson PDF downloads.
-- **Premium (€1/month EUR):** everything available in Pro, plus workshops and
-  a completion certificate.
+- **Starter (free):** three introductory lessons.
+- **Pro:** €1/month or €10/year; all nine lessons, quizzes, and lesson PDF
+  downloads.
+- **Advanced:** €5/month or €50/year; everything available in Pro, plus
+  workshops and a completion certificate.
+
+Paid plans include a seven-day free trial. The UK prices use the same amounts
+in GBP, Ireland uses EUR, and other countries use USD. Australia uses the
+worldwide USD pricing rather than an AUD override.
 
 The seed labels three lessons for each track using `requiredPlan`. Free accounts
-can read the three Free lessons; Pro and Premium can read all nine. The API
+can read the three Starter lessons; Pro and Advanced can read all nine. The API
 checks the authenticated user's plan before returning lesson content, and the
 dashboard hides locked lessons and offers an upgrade link. Quiz and PDF
-endpoints require Pro or Premium, and workshops and certificates require
-Premium. Selecting Free or Pro keeps the demo checkout. Premium uses Stripe
-Checkout in subscription mode; a signed webhook updates local access only after
-Stripe confirms an active or trialing subscription.
+endpoints require Pro or Advanced, and workshops and certificates require
+Advanced. The pricing page offers monthly and annual billing for Pro and
+Advanced, with a seven-day free trial configured on the Paddle prices.
 
 An admin can create lessons and select a track (`requiredPlan`) from `/admin`.
 Clerk authenticates users and issues session tokens. The Express API verifies
 the Clerk bearer token, then links the Clerk user to its Prisma record by a
-verified email address. Existing plans, roles, progress, and Stripe billing
-fields remain in PostgreSQL.
+verified email address. Existing plans, roles, progress, and legacy Stripe
+billing fields remain in PostgreSQL.
 
-## Stripe Premium billing
+## Paddle pricing page
 
-1. Start in Stripe test mode. Create a **Premium** product with a recurring
-   **€1.00 EUR monthly** price, then copy its `price_...` ID.
-2. Set these server-side values in Portainer (never in frontend variables or
-   committed files):
-   - `STRIPE_SECRET_KEY`: a test secret key for testing; use a restricted key
-     with Checkout Sessions write, Prices read, Subscriptions read, and Billing
-     Portal Sessions write permissions.
-   - `STRIPE_PREMIUM_PRICE_ID`: the recurring Premium price ID.
-   - `STRIPE_WEBHOOK_SECRET`: the signing secret for the webhook endpoint below.
-3. Add a Stripe webhook endpoint at
-   `https://<api-host>/api/stripe/webhook`. Subscribe it to
-   `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
-   `checkout.session.async_payment_failed`,
-   `customer.subscription.created`, `customer.subscription.updated`,
-   `customer.subscription.deleted`, `customer.subscription.paused`,
-   `customer.subscription.resumed`, `invoice.paid`, and
-   `invoice.payment_failed`. Set its API version to
-   `2026-12-16.endive`. Copy the endpoint's `whsec_...` signing secret
-   into `STRIPE_WEBHOOK_SECRET`.
-4. Enable the Stripe Customer Portal and allow customers to view/download
-   invoices, update payment methods, and cancel subscriptions. LearnLoop's
-   **Manage subscription and invoices** button opens that portal. Stripe
-   Billing creates the recurring invoices for the subscription.
-5. Redeploy and test with Stripe test-mode payment details before switching to
-   live keys and a live-mode Price ID. The checkout success page does not grant
-   access; webhook confirmation does.
+Set the following public Paddle.js configuration in `.env` before building the
+frontend. These values are baked into the Next.js client bundle; the client-side
+token and price IDs are intended for browser use. Never put a Paddle server API
+key in a `NEXT_PUBLIC_` variable.
 
-The backend records processed webhook event IDs to make retries safe. Premium
-access is removed when a subscription is no longer active or trialing. Before
-launching live payments, also decide how the business will respond to refunds,
-disputes, and early-fraud warnings; those need explicit operational handling.
+- `NEXT_PUBLIC_PADDLE_ENVIRONMENT=sandbox`
+- `NEXT_PUBLIC_PADDLE_CLIENT_TOKEN`: a sandbox client-side token beginning with
+  `test_`
+- `NEXT_PUBLIC_PADDLE_PRICE_PRO_MONTH` and `NEXT_PUBLIC_PADDLE_PRICE_PRO_YEAR`
+- `NEXT_PUBLIC_PADDLE_PRICE_ADVANCED_MONTH` and
+  `NEXT_PUBLIC_PADDLE_PRICE_ADVANCED_YEAR`
 
-Because the business is in the UK and expects EU customers, review VAT
-registration and whether the €1 price is VAT-inclusive before going live.
-Stripe Tax does not collect VAT merely because it is enabled; registrations
-and product/price tax settings must also be configured. This starter does not
-enable automatic tax by default.
+The pricing page previews prices with Paddle and opens the exact selected price
+in a one-page overlay. Starter links to free account creation. Set the default
+payment link in **Paddle → Checkout → Checkout settings** to a checkout page on
+your own domain. Sandbox checkout can use an unapproved domain; live checkout
+requires an approved domain. Set the environment variable to `production` and
+use a matching live client-side token only when intentionally switching to
+live.
+
+The backend requires server-only `PADDLE_API_KEY`,
+`PADDLE_ENVIRONMENT` (`sandbox` or `production`), and
+`PADDLE_WEBHOOK_SECRET` values. Configure all four server-side Paddle price IDs
+for Pro and Advanced monthly/yearly plans; they map Paddle subscriptions to
+LearnLoop plan access. The environment is intentionally not inferred at
+runtime.
+
+Create a notification destination in **Paddle → Events → Notifications** and
+subscribe it to `customer.created`, `customer.updated`, `subscription.created`,
+`subscription.updated`, `subscription.canceled`, and `transaction.completed`.
+Set its signing secret as `PADDLE_WEBHOOK_SECRET`, and point the destination to
+`https://<your-api-domain>/api/paddle/webhook`. The handler verifies the raw
+request body before processing events. It upserts customer/subscription state,
+ignores duplicate and out-of-order deliveries, and grants access for `active`,
+`trialing`, `paused`, and `past_due` subscription statuses. A scheduled
+cancellation or pause does not revoke access until the subscription status
+changes.
+
+Signed-in customers can open **Billing** from the site header to access the
+Paddle-hosted portal. The API resolves the Paddle customer and subscriptions
+from the authenticated account and database; it does not accept a customer ID
+from the browser.
+
+Sandbox account settings were not queried or changed here. Actual webhook
+delivery, checkout, and portal behavior must be confirmed against your sandbox
+after configuring the local environment and notification destination.
+
+## Legacy Stripe backend billing
+
+The backend retains the original Stripe checkout and webhook code and Stripe
+database fields for legacy records. They are separate from Paddle fulfillment
+and are not used by the new pricing page.
 
 ## Environment variables
 

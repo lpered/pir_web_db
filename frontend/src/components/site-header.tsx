@@ -6,7 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { LocaleLink } from "@/components/locale-link";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 
-const planName = (plan: string) => plan[0] + plan.slice(1).toLowerCase();
+const planName = (plan: string) => plan === "PREMIUM" ? "Advanced" : plan[0] + plan.slice(1).toLowerCase();
 
 export function SiteHeader() {
   const { user, loading, error: sessionError } = useSession();
@@ -24,6 +24,7 @@ export function SiteHeader() {
           <LocaleLink className="hidden hover:text-teal-700 lg:inline" href="/privacy">{t("Privacy")}</LocaleLink>
           <LocaleLink className="hidden hover:text-teal-700 lg:inline" href="/refunds">{t("Refund")}</LocaleLink>
           {user && <LocaleLink className="hover:text-teal-700" href="/">{t("My learning")}</LocaleLink>}
+          {user && <LocaleLink className="hidden hover:text-teal-700 sm:inline" href="/account/billing">{t("Billing")}</LocaleLink>}
           {user?.role === "ADMIN" && <LocaleLink className="hover:text-teal-700" href="/admin">{t("Admin")}</LocaleLink>}
           {loading ? (
             <span className="text-slate-400">{t("Loading…")}</span>

@@ -33,7 +33,7 @@ export default async function TermsPage() {
         <section>
           <h2 className="text-xl font-bold text-slate-900">{t("2. Subscription and payments")}</h2>
           <p className="mt-2">
-            {t("LearnLoop may offer Free and paid learning plans. The paid Premium plan is offered at €5/month. Paddle is the merchant of record and legal seller for paid LearnLoop subscriptions. Paddle accepts payment for the subscription and issues the sales invoice, while LearnLoop provides and operates the service. Paddle's checkout terms, accepted payment methods, taxes, and buyer policies apply to the purchase.")}
+            {t("LearnLoop offers a permanently free Starter plan and paid Pro and Advanced plans. Pro is €1/month or €10/year, and Advanced is €5/month or €50/year before applicable taxes. Prices may be localized by country and are shown in Paddle checkout. Pro and Advanced include a seven-day free trial. Paddle is the merchant of record and legal seller for paid LearnLoop subscriptions. Paddle accepts payment for the subscription and issues the sales invoice, while LearnLoop provides and operates the service. Paddle's checkout terms, accepted payment methods, taxes, and buyer policies apply to the purchase.")}
           </p>
           <p className="mt-3">
             {t("By purchasing a subscription, you authorize recurring charges at the applicable price until you cancel. The recurring price, billing interval, and any applicable tax are shown before payment is confirmed. Cancellation stops future renewals; it does not automatically refund a charge already made.")}

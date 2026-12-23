@@ -1,6 +1,7 @@
 import { Plan } from "@prisma/client";
 import type { RequestHandler } from "express";
 import { getClerkUserId, getVerifiedClerkEmail } from "./auth.js";
+import { linkPaddleCustomerToUser } from "./paddle.js";
 import { prisma } from "./prisma.js";
 
 const planLevel: Record<Plan, number> = {
@@ -48,6 +49,7 @@ export const requireAuth: RequestHandler = (req, res, next) => {
       }
     }
 
+    user = await linkPaddleCustomerToUser(user);
     req.user = user;
     next();
   })().catch(next);

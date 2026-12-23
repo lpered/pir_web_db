@@ -54,7 +54,7 @@ export default function AdminPage() {
     <section className="mx-auto max-w-3xl rounded-3xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
       <p className="text-sm font-bold uppercase tracking-[0.15em] text-teal-700">{t("Administrator")}</p>
       <h1 className="mt-2 text-3xl font-bold text-slate-900">{t("Create a lesson")}</h1>
-      <p className="mt-3 text-sm leading-6 text-slate-600">{t("Choose a lesson track. Free accounts can read the Free track; Pro and Premium accounts can read all tracks. New lessons receive a short starter quiz.")}</p>
+      <p className="mt-3 text-sm leading-6 text-slate-600">{t("Choose a lesson track. Starter accounts can read the Starter track; Pro and Advanced accounts can read all tracks. New lessons receive a short starter quiz.")}</p>
       <form className="mt-7 grid gap-4 sm:grid-cols-2" onSubmit={submit}>
         <label className="text-sm font-semibold text-slate-700">
           {t("Title")}
@@ -71,9 +71,9 @@ export default function AdminPage() {
         <label className="text-sm font-semibold text-slate-700">
           {t("Required plan")}
           <select className="field mt-2" value={form.requiredPlan} onChange={(event) => setForm({ ...form, requiredPlan: event.target.value })}>
-            <option value="FREE">{t("Free")}</option>
+            <option value="FREE">{t("Starter")}</option>
             <option value="PRO">Pro</option>
-            <option value="PREMIUM">Premium</option>
+            <option value="PREMIUM">{t("Advanced")}</option>
           </select>
         </label>
         <label className="text-sm font-semibold text-slate-700 sm:col-span-2">

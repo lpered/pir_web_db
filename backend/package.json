@@ -7,13 +7,14 @@
     "build": "prisma generate --schema ../prisma/schema.prisma && tsc -p tsconfig.json",
     "start": "dotenv -e ../.env -- node dist/server.js",
     "start:container": "prisma migrate deploy --schema ../prisma/schema.prisma && node dist/seed.js && node dist/server.js",
-    "test": "tsx --test src/middleware.test.ts src/stripe.test.ts",
+    "test": "tsx --test src/middleware.test.ts src/stripe.test.ts src/paddle.test.ts",
     "db:generate": "dotenv -e ../.env -- prisma generate --schema ../prisma/schema.prisma",
     "db:migrate": "dotenv -e ../.env -- prisma migrate deploy --schema ../prisma/schema.prisma",
     "db:seed": "dotenv -e ../.env -- tsx src/seed.ts"
   },
   "dependencies": {
     "@clerk/backend": "^3.41.0",
+    "@paddle/paddle-node-sdk": "^3.13.0",
     "@prisma/client": "^6.5.0",
     "cors": "^2.8.5",
     "express": "^4.21.2",

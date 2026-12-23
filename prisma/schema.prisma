@@ -19,18 +19,54 @@ enum Role {
 }
 
 model User {
-  id                       String        @id @default(cuid())
-  clerkUserId              String?       @unique
-  email                    String        @unique
-  plan                     Plan          @default(FREE)
-  role                     Role          @default(USER)
-  stripeCustomerId         String?       @unique
-  stripeSubscriptionId     String?       @unique
+  id                       String          @id @default(cuid())
+  clerkUserId              String?         @unique
+  email                    String          @unique
+  plan                     Plan            @default(FREE)
+  role                     Role            @default(USER)
+  stripeCustomerId         String?         @unique
+  stripeSubscriptionId     String?         @unique
   stripeSubscriptionStatus String?
+  paddleCustomerId         String?         @unique
+  paddleCustomer           PaddleCustomer? @relation(fields: [paddleCustomerId], references: [customerId], onDelete: Restrict)
   progress                 Progress[]
   quizAttempts             QuizAttempt[]
-  createdAt                DateTime      @default(now())
-  updatedAt                DateTime      @updatedAt
+  createdAt                DateTime        @default(now())
+  updatedAt                DateTime        @updatedAt
+}
+
+model PaddleCustomer {
+  customerId    String               @id
+  email         String
+  lastEventAt   DateTime
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+  user          User?
+  subscriptions PaddleSubscription[]
+
+  @@index([email])
+}
+
+model PaddleSubscription {
+  subscriptionId        String         @id
+  customerId            String
+  customer              PaddleCustomer @relation(fields: [customerId], references: [customerId], onDelete: Restrict)
+  status                String
+  priceId               String
+  productId             String
+  scheduledChangeAction String?
+  scheduledChangeAt     DateTime?
+  lastEventAt           DateTime
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  @@index([customerId, status])
+}
+
+model ProcessedPaddleEvent {
+  eventId   String   @id
+  eventType String
+  createdAt DateTime @default(now())
 }
 
 model Lesson {

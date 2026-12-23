@@ -1,6 +1,7 @@
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
+import { ApiError as PaddleApiError } from "@paddle/paddle-node-sdk";
 import { Plan, Prisma } from "@prisma/client";
 import Stripe from "stripe";
 import { z } from "zod";
@@ -9,7 +10,13 @@ import { loadLesson, hasLessonAccess, hasPlan, requireAdmin, requireAuth, requir
 import { makePdf } from "./pdf.js";
 import { prisma } from "./prisma.js";
 import {
-  createBillingPortalSession,
+  createPaddlePortalSession,
+  getPaddleClient,
+  getPaddleWebhookSecret,
+  PaddleConfigurationError,
+  processPaddleEvent,
+} from "./paddle.js";
+import {
   createPremiumCheckoutSession,
   getStripeClient,
   hasPremiumSubscriptionAccess,
@@ -69,6 +76,31 @@ app.post(
   }),
 );
 
+app.post(
+  "/api/paddle/webhook",
+  express.raw({ type: "application/json", limit: "1mb" }),
+  asyncRoute(async (req, res) => {
+    const signature = req.header("paddle-signature");
+    const webhookSecret = getPaddleWebhookSecret();
+    const paddle = getPaddleClient();
+    if (!signature || !Buffer.isBuffer(req.body)) {
+      res.status(400).json({ error: "A Paddle signature and raw request body are required." });
+      return;
+    }
+
+    let event;
+    try {
+      event = await paddle.webhooks.unmarshal(req.body.toString("utf8"), webhookSecret, signature);
+    } catch {
+      res.status(400).json({ error: "The Paddle webhook signature or payload is invalid." });
+      return;
+    }
+
+    await processPaddleEvent(event);
+    res.json({ received: true });
+  }),
+);
+
 app.use(express.json({ limit: "128kb" }));
 
 const publicUser = (user: {
@@ -76,13 +108,13 @@ const publicUser = (user: {
   email: string;
   plan: Plan;
   role: string;
-  stripeCustomerId?: string | null;
+  paddleCustomerId?: string | null;
 }) => ({
   id: user.id,
   email: user.email,
   plan: user.plan,
   role: user.role,
-  hasBillingProfile: Boolean(user.stripeCustomerId),
+  hasBillingProfile: Boolean(user.paddleCustomerId),
 });
 
 app.get(
@@ -172,15 +204,26 @@ app.post(
       res.status(401).json({ error: "Please sign in to continue." });
       return;
     }
-    if (!user.stripeCustomerId) {
-      res.status(404).json({ error: "No Stripe billing profile exists for this account." });
+    if (!user.paddleCustomerId) {
+      res.status(404).json({ error: "No Paddle billing profile exists for this account." });
       return;
     }
-    const session = await createBillingPortalSession({
-      customerId: user.stripeCustomerId,
-      frontendOrigin,
+    const customer = await prisma.paddleCustomer.findUnique({
+      where: { customerId: user.paddleCustomerId },
+      select: {
+        customerId: true,
+        subscriptions: { select: { subscriptionId: true } },
+      },
     });
-    res.json({ url: session.url });
+    if (!customer) {
+      res.status(404).json({ error: "The Paddle billing profile could not be found." });
+      return;
+    }
+    const url = await createPaddlePortalSession(
+      customer.customerId,
+      customer.subscriptions.map((subscription) => subscription.subscriptionId),
+    );
+    res.json({ url });
   }),
 );
 
@@ -464,7 +507,7 @@ app.post(
 );
 
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-  if (error instanceof StripeConfigurationError) {
+  if (error instanceof StripeConfigurationError || error instanceof PaddleConfigurationError) {
     res.status(503).json({ error: error.message });
     return;
   }
@@ -479,6 +522,11 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
   if (error instanceof Stripe.errors.StripeError) {
     console.error("Stripe API request failed:", error.type, error.code);
     res.status(502).json({ error: "Stripe could not complete the billing request. Check the Stripe setup." });
+    return;
+  }
+  if (error instanceof PaddleApiError) {
+    console.error("Paddle API request failed:", error.status, error.code);
+    res.status(502).json({ error: "Paddle could not complete the billing request. Check the Paddle setup." });
     return;
   }
   if (error instanceof SyntaxError && "status" in error && error.status === 400) {

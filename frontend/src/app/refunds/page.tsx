@@ -42,7 +42,7 @@ export default async function RefundPolicyPage() {
             {t("LearnLoop and Paddle will review the request and process an approved refund through Paddle using the original payment method. Refund arrival time depends on the payment provider or bank.")}
           </p>
           <p className="mt-3">
-            {t("A refund ends or reverses Premium access as applicable. Renewal charges can be eligible for review if a valid request is made within 14 days of the renewal charge. Refund eligibility may be limited where required by law. To stop future renewals, cancel the subscription before the next renewal date.")}
+            {t("A refund ends or reverses paid plan access as applicable. Renewal charges can be eligible for review if a valid request is made within 14 days of the renewal charge. Refund eligibility may be limited where required by law. To stop future renewals, cancel the subscription before the next renewal date.")}
           </p>
         </section>
 

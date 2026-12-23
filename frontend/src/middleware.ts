@@ -33,6 +33,12 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
+  if (pathname === "/welcome") {
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.set("x-learnloop-locale", preferredLocale(request));
+    return NextResponse.next({ request: { headers: requestHeaders } });
+  }
+
   const redirectUrl = request.nextUrl.clone();
   redirectUrl.pathname = `/${preferredLocale(request)}${pathname}`;
   return NextResponse.redirect(redirectUrl);

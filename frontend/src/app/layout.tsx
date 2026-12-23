@@ -1,4 +1,5 @@
 import { ClerkProvider } from "@clerk/nextjs";
+import { enUS, esES } from "@clerk/localizations";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import "./globals.css";
@@ -24,7 +25,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   return (
     <html lang={locale}>
       <body>
-        <ClerkProvider>
+        <ClerkProvider localization={locale === "es" ? esES : enUS}>
           <LocaleProvider locale={locale}>
             <SessionProvider>
               <SiteHeader />
